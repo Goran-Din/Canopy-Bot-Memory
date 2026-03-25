@@ -1,0 +1,78 @@
+services:
+  mem0-postgres:
+    image: ankane/pgvector:v0.5.1
+    restart: unless-stopped
+    shm_size: "128mb"
+    networks:
+      - mem0_network
+    environment:
+      - POSTGRES_USER=mem0user
+      - POSTGRES_PASSWORD=Mem0North37!2026
+      - POSTGRES_DB=canopy_memory
+    healthcheck:
+      test: ["CMD", "pg_isready", "-q", "-d", "canopy_memory", "-U", "mem0user"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    volumes:
+      - mem0_postgres_data:/var/lib/postgresql/data
+
+  mem0-redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: redis-server --appendonly yes
+    volumes:
+      - mem0_redis_data:/data
+    networks:
+      - mem0_network
+
+  mem0-neo4j:
+    image: neo4j:5.26.4
+    restart: unless-stopped
+    networks:
+      - mem0_network
+    healthcheck:
+      test: wget http://localhost:7687 || exit 1
+      interval: 5s
+      timeout: 10s
+      retries: 20
+      start_period: 90s
+    volumes:
+      - mem0_neo4j_data:/data
+    environment:
+      - NEO4J_AUTH=neo4j/mem0graph
+      - NEO4J_PLUGINS=["apoc"]
+      - NEO4J_apoc_export_file_enabled=true
+      - NEO4J_apoc_import_file_enabled=true
+      - NEO4J_apoc_import_file_use__neo4j__config=true
+
+  mem0:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "8089:8000"
+    env_file:
+      - .env
+    environment:
+      - PYTHONDONTWRITEBYTECODE=1
+      - PYTHONUNBUFFERED=1
+    networks:
+      - mem0_network
+    volumes:
+      - ./history:/app/history
+    depends_on:
+      mem0-postgres:
+        condition: service_healthy
+      mem0-neo4j:
+        condition: service_healthy
+
+volumes:
+  mem0_postgres_data:
+  mem0_redis_data:
+  mem0_neo4j_data:
+
+networks:
+  mem0_network:
+    driver: bridge
